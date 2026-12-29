@@ -60,7 +60,7 @@ The easiest way to build PojavLauncher is to use the pre-built JREs provided by 
 
 The built APK will be located in `app_pojavlauncher/build/outputs/apk/debug/`. Android 10 and later are supported; CI builds `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64` with the NDK. GL4ES is included in the repository and LTW is fetched during CI builds.
 
-The launcher reads Mojang's version manifest and the selected version's Java, LWJGL, and asset metadata at runtime instead of hard-coding a version list. A release such as 26.4.1 is selectable when Mojang publishes it in that manifest. The launcher can use compatible runtimes installed through its runtime manager; this repository currently bundles Java 8, 17, and 21.
+The launcher reads Mojang's version manifest and the selected version's Java, LWJGL, and asset metadata at runtime instead of hard-coding a version list. A release such as 26.4.1 is selectable when Mojang publishes it in that manifest. CI attempts to download the upstream Java 8, 17, and 21 runtime artifacts; if those artifacts are unavailable, it builds a runtime-free APK and compatible runtimes must be installed through the launcher's runtime manager.
 
 Offline accounts can import a 64x32 or 64x64 PNG skin or download one from a direct HTTPS URL. The PNG is associated with that account and used for its launcher face icon. Rendering custom offline skins in-game still requires a compatible skin-loader mod.
 

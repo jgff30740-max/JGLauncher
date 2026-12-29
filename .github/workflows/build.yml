@@ -48,6 +48,7 @@ jobs:
           repo: PojavLauncherTeam/android-openjdk-build-multiarch
           branch: buildjre8
           name: jre8-pojav
+          if_no_artifact_found: ignore
 
       - name: Get JRE17
         uses: dawidd6/action-download-artifact@v9
@@ -58,6 +59,7 @@ jobs:
           repo: PojavLauncherTeam/android-openjdk-build-multiarch
           branch: buildjre17-21
           name: jre17-pojav
+          if_no_artifact_found: ignore
 
       - name: Get JRE21
         uses: dawidd6/action-download-artifact@v9
@@ -68,6 +70,17 @@ jobs:
           repo: PojavLauncherTeam/android-openjdk-build-multiarch
           branch: buildjre17-21
           name: jre21-pojav
+          if_no_artifact_found: ignore
+
+      - name: Report runtime bundle availability
+        run: |
+          if [ -d app_pojavlauncher/src/main/assets/components/jre ] \
+            || [ -d app_pojavlauncher/src/main/assets/components/jre-new ] \
+            || [ -d app_pojavlauncher/src/main/assets/components/jre-21 ]; then
+            echo "Upstream Java runtime artifacts were downloaded."
+          else
+            echo "::warning::No upstream Java runtime artifacts are available; this APK requires a runtime installed through the launcher."
+          fi
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -104,9 +117,15 @@ jobs:
 
       - name: Build APK without runtime
         run: |
-          rm -r app_pojavlauncher/src/main/assets/components/jre
-          rm -r app_pojavlauncher/src/main/assets/components/jre-new
-          rm -r app_pojavlauncher/src/main/assets/components/jre-21
+          if [ -d app_pojavlauncher/src/main/assets/components/jre ]; then
+            rm -r app_pojavlauncher/src/main/assets/components/jre
+          fi
+          if [ -d app_pojavlauncher/src/main/assets/components/jre-new ]; then
+            rm -r app_pojavlauncher/src/main/assets/components/jre-new
+          fi
+          if [ -d app_pojavlauncher/src/main/assets/components/jre-21 ]; then
+            rm -r app_pojavlauncher/src/main/assets/components/jre-21
+          fi
           gradle assembleDebug
           mv app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk out/app-debug-noruntime.apk
       - name: Gen md5sums
