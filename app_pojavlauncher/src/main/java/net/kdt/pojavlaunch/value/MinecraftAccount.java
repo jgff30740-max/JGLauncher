@@ -99,7 +99,7 @@ public class MinecraftAccount {
     }
 
     public Bitmap getSkinFace(){
-        if(isLocal()) return null;
+        if(isLocal()) return CustomSkinManager.getHeadIcon(username);
 
         File skinFaceFile = getSkinFaceFile(username);
         if (!skinFaceFile.exists()) {
@@ -117,6 +117,8 @@ public class MinecraftAccount {
     }
 
     public static Bitmap getSkinFace(String username) {
+        Bitmap customSkinFace = CustomSkinManager.getHeadIcon(username);
+        if (customSkinFace != null) return customSkinFace;
         return BitmapFactory.decodeFile(getSkinFaceFile(username).getAbsolutePath());
     }
 

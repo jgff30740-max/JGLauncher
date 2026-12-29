@@ -101,7 +101,7 @@ import java.util.Map;
 public final class Tools {
     public  static final float BYTE_TO_MB = 1024 * 1024;
     public static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-    public static String APP_NAME = "PojavLauncher";
+    public static String APP_NAME = "JG Launcher";
 
     public static final Gson GLOBAL_GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -455,9 +455,7 @@ public final class Tools {
         List<String> minecraftArgs = new ArrayList<>();
         if (versionInfo.arguments != null) {
             for (Object arg : versionInfo.arguments.jvm) {
-                if (arg instanceof String) {
-                    minecraftArgs.add((String) arg);
-                } //TODO: implement (?maybe?)
+                appendVersionArgument(minecraftArgs, arg, Collections.emptyMap());
             }
         }
         return JSONUtils.insertJSONValueList(minecraftArgs.toArray(new String[0]), varArgMap);
@@ -500,22 +498,44 @@ public final class Tools {
         varArgMap.put("version_type", versionInfo.type);
 
         List<String> minecraftArgs = new ArrayList<>();
-        if (versionInfo.arguments != null) {
+        if (versionInfo.minecraftArguments != null) {
+            minecraftArgs.addAll(Arrays.asList(splitAndFilterEmpty(versionInfo.minecraftArguments)));
+        } else if (versionInfo.arguments != null && versionInfo.arguments.game != null) {
             // Support Minecraft 1.13+
+            Map<String, Boolean> features = new HashMap<>();
+            features.put("is_demo_user", profile.isDemo());
             for (Object arg : versionInfo.arguments.game) {
-                if (arg instanceof String) {
-                    minecraftArgs.add((String) arg);
-                } //TODO: implement else clause
+                appendVersionArgument(minecraftArgs, arg, features);
             }
         }
 
-        String mcArguments = versionInfo.minecraftArguments == null ?
-                fromStringArray(minecraftArgs.toArray(new String[0])):
-                versionInfo.minecraftArguments;
+        if (profile.isDemo() && !minecraftArgs.contains("--demo")) minecraftArgs.add("--demo");
+        return JSONUtils.insertJSONValueList(minecraftArgs.toArray(new String[0]), varArgMap);
+    }
 
-        if(profile.isDemo()) mcArguments += " --demo";
+    private static void appendVersionArgument(List<String> target, Object argument, Map<String, Boolean> features) {
+        if (argument instanceof String) {
+            target.add((String) argument);
+            return;
+        }
 
-        return JSONUtils.insertJSONValueList(splitAndFilterEmpty(mcArguments), varArgMap);
+        if (!(argument instanceof Map)) return;
+        JMinecraftVersionList.Arguments.ArgValue value =
+                Tools.GLOBAL_GSON.fromJson(Tools.GLOBAL_GSON.toJson(argument),
+                        JMinecraftVersionList.Arguments.ArgValue.class);
+        if (!checkRules(value.rules, features)) return;
+        appendArgumentValue(target, value.value);
+        if (value.values != null) target.addAll(Arrays.asList(value.values));
+    }
+
+    private static void appendArgumentValue(List<String> target, Object value) {
+        if (value instanceof String) {
+            target.add((String) value);
+        } else if (value instanceof List) {
+            for (Object item : (List<?>) value) {
+                if (item instanceof String) target.add((String) item);
+            }
+        }
     }
 
     public static String fromStringArray(String[] strArr) {
@@ -813,13 +833,38 @@ public final class Tools {
     }
 
     private static boolean checkRules(JMinecraftVersionList.Arguments.ArgValue.ArgRules[] rules) {
-        if(rules == null) return true; // always allow
+        return checkRules(rules, Collections.emptyMap());
+    }
+
+    private static boolean checkRules(JMinecraftVersionList.Arguments.ArgValue.ArgRules[] rules,
+                                      Map<String, Boolean> features) {
+        if (rules == null) return true;
+        boolean allowed = false;
         for (JMinecraftVersionList.Arguments.ArgValue.ArgRules rule : rules) {
-            if (rule.action.equals("allow") && rule.os != null && rule.os.name.equals("osx")) {
-                return false; //disallow
+            if (rule == null || rule.action == null || !matchesRule(rule, features)) continue;
+            allowed = "allow".equalsIgnoreCase(rule.action);
+        }
+        return allowed;
+    }
+
+    private static boolean matchesRule(JMinecraftVersionList.Arguments.ArgValue.ArgRules rule,
+                                       Map<String, Boolean> features) {
+        JMinecraftVersionList.Arguments.ArgValue.ArgRules.ArgOS os = rule.os;
+        if (os != null) {
+            String osName = "linux";
+            if (os.name != null && !os.name.equals(osName)) return false;
+            if (os.version != null && !System.getProperty("os.version", "").matches(os.version)) return false;
+            if (os.arch != null && !System.getProperty("os.arch", "").matches(os.arch)) return false;
+        }
+        if (rule.features != null) {
+            for (Map.Entry<String, Boolean> feature : rule.features.entrySet()) {
+                if (Boolean.TRUE.equals(feature.getValue())
+                        != Boolean.TRUE.equals(features.get(feature.getKey()))) {
+                    return false;
+                }
             }
         }
-        return true; // allow if none match
+        return true;
     }
 
     public static void preProcessLibraries(DependentLibrary[] libraries) {

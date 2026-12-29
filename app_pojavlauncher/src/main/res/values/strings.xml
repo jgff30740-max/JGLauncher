@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="jg_app_name">JG Launcher (Minecraft: Java Edition for Android)</string>
+    <string name="jg_app_short_name">JG Launcher</string>
+    <string name="skin_manage">Manage offline skin</string>
+    <string name="skin_offline_required">Custom PNG skins are available for offline accounts only.</string>
+    <string name="skin_imported">Skin PNG imported.</string>
+    <string name="skin_removed">Custom skin removed.</string>
+    <string name="skin_import_error">Could not load skin: %1$s</string>
+    <string name="skin_import_action">Import PNG</string>
+    <string name="skin_download_action">Download PNG URL</string>
+    <string name="skin_remove_action">Remove current skin</string>
+    <string name="skin_download_prompt">Paste a direct HTTPS PNG URL from Ely.by, LittleSkin, or another skin host.</string>
+    <string name="skin_manager_note">This saves a skin image for the selected offline account and shows its face in the account list. Rendering it in-game requires a compatible skin-loader mod.</string>
+
     <!-- App name part -->
-    <string name="app_name">PojavLauncher (Minecraft: Java Edition for Android)</string>
-    <string name="app_short_name">PojavLauncher</string>
+    <string name="app_name">JG Launcher (Minecraft: Java Edition for Android)</string>
+    <string name="app_short_name">JG Launcher</string>
 
     <!-- Action bar part -->
 
@@ -22,7 +35,7 @@
     <string name="alerttitle_installmod">Select a mod installer</string>
 
     <!-- Error messages -->
-    <string name="error_fatal">PojavLauncher has unexpectedly crashed</string>
+    <string name="error_fatal">JG Launcher has unexpectedly crashed</string>
     <string name="error_no_version">No version!</string>
     <string name="error_show_more">Show more</string>
     <string name="error_show_less">Show less</string>
@@ -267,7 +280,7 @@
     <string name="preference_gyro_sample_rate_title">Gyroscope sampling rate</string>
     <string name="preference_gyro_sample_rate_description">If you have performance issues with gyroscope controls, increase this.</string>
     <string name="microsoft_login_retry_later">Too many requests, please try again later.</string>
-    <string name="storage_required">PojavLauncher requires external storage to be attached. Please reconnect it and restart the app.</string>
+    <string name="storage_required">JG Launcher requires external storage to be attached. Please reconnect it and restart the app.</string>
     <string name="mcl_setting_title_buttonallcaps">Only use capital letters in button labels</string>
     <string name="mcl_setting_subtitle_buttonallcaps">Disable this if you want to use lowercase letters in your controls.</string>
     <string name="create_profile">Create new profile</string>
@@ -365,7 +378,7 @@
     <string name="preference_category_miscellaneous">Miscellaneous settings</string>
     <string name="preference_category_video">Video settings</string>
     <string name="notification_permission_dialog_title">Permission request</string>
-    <string name="notification_permission_dialog_text">PojavLauncher requires a permission to post notifications to prevent game/modpack downloads from stopping when you leave the app. Without this permission, Android may shut down your downloads when you put PojavLauncher in background mode.</string>
+    <string name="notification_permission_dialog_text">JG Launcher requires permission to post notifications so game and modpack downloads can continue when you leave the app. Without this permission, Android may stop downloads in the background.</string>
     <string name="notification_permission_toast">You can always change your mind later by going into Settings</string>
     <string name="preference_ask_for_notification_title">Allow notifications</string>
     <string name="preference_ask_for_notification_description">Click to re-request the notification permission, required for game/modpack background downloads to work properly.</string>

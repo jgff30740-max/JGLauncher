@@ -1,4 +1,4 @@
-<h1 align="center">PojavLauncher</h1>
+<h1 align="center">JG Launcher</h1>
 
 <img src="https://github.com/PojavLauncherTeam/PojavLauncher/blob/v3_openjdk/app_pojavlauncher/src/main/assets/pojavlauncher.png" align="left" width="130" height="150" alt="PojavLauncher logo">
 
@@ -10,7 +10,7 @@
 
 *From [Boardwalk](https://github.com/zhuowei/Boardwalk)'s ashes here comes PojavLauncher!*
 
-PojavLauncher is a launcher that allows you to play Minecraft: Java Edition on your Android and [iOS](https://github.com/PojavLauncherTeam/PojavLauncher_iOS) devices.
+JG Launcher is based on the PojavLauncher Android codebase and runs Minecraft: Java Edition on Android.
 
 For more details, check out our [wiki](https://pojavlauncher.app/)!
 
@@ -55,10 +55,14 @@ You can get PojavLauncher via three methods:
 
 The easiest way to build PojavLauncher is to use the pre-built JREs provided by our CI.
 
-1. Clone the repository: `git clone https://github.com/PojavLauncherTeam/PojavLauncher.git`
+1. Clone the repository: `git clone https://github.com/jgff30740-max/JGLauncher.git`
 2. Build the launcher: `./gradlew :app_pojavlauncher:assembleDebug` (Use `gradlew.bat` on Windows)
 
-The built APK will be located in `app_pojavlauncher/build/outputs/apk/debug/`.
+The built APK will be located in `app_pojavlauncher/build/outputs/apk/debug/`. Android 10 and later are supported; CI builds `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64` with the NDK. GL4ES is included in the repository and LTW is fetched during CI builds.
+
+The launcher reads Mojang's version manifest and the selected version's Java, LWJGL, and asset metadata at runtime instead of hard-coding a version list. A release such as 26.4.1 is selectable when Mojang publishes it in that manifest. The launcher can use compatible runtimes installed through its runtime manager; this repository currently bundles Java 8, 17, and 21.
+
+Offline accounts can import a 64x32 or 64x64 PNG skin or download one from a direct HTTPS URL. The PNG is associated with that account and used for its launcher face icon. Rendering custom offline skins in-game still requires a compatible skin-loader mod.
 
 ### Detailed Build
 
