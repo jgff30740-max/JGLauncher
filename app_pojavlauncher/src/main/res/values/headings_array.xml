@@ -32,6 +32,8 @@
         <item>@string/control_customkey</item>
         <item>@string/quick_setting_title</item>
         <item>@string/mcl_option_customcontrol</item>
+        <item>@string/recording_start</item>
+        <item>@string/recording_stop</item>
     </string-array>
     
     <string-array name="renderer_values">

@@ -1,93 +1,125 @@
 name: Build APK
 
 on:
+  push:
+  pull_request:
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      variant:
-        required: true
-        type: string
-    secrets:
-      KEY_PASSWORD:
-        required: false
-      STORE_PASSWORD:
-        required: false
-      OAUTH_CLIENT_ID:
-        required: false
-      CURSEFORGE_API_KEY:
-        required: false
-      LEGAL_DOCS_TOKEN:
-        required: false
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   build:
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: ["all", "arm", "arm64", "x86", "x86_64"]
-      fail-fast: false
-
+    runs-on: ubuntu-22.04
     env:
-      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-      OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
       CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-      LEGAL_DOCS_TOKEN: ${{ secrets.LEGAL_DOCS_TOKEN }}
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
         with:
-          distribution: "temurin"
+          distribution: temurin
           java-version: "21"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          add-job-summary: "on-failure"
-
-      - name: Setup Android NDK
+      - name: Set up Android NDK
         run: |
-          ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
-          if [ -z "$ndk" ] || [ ! -f "$ndk/source.properties" ]; then
-            sdkmanager --install "ndk;27.0.12077973"
-            ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
-          fi
-          echo "Using NDK at $ndk"
-          test -f "$ndk/source.properties"
-          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          sdkmanager --install "ndk;25.2.9519653"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
 
-      - name: Build APK for ${{ matrix.arch }}
+      - name: Download official Minecraft version metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import urllib.request
+
+          versions = ("26.3", "26.4", "26.4.1")
+          manifest_url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+          with urllib.request.urlopen(manifest_url, timeout=30) as response:
+              manifest = json.load(response)
+
+          out_dir = pathlib.Path("out/minecraft/metadata")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          entries = {item["id"]: item for item in manifest["versions"]}
+          for version in versions:
+              entry = entries.get(version)
+              if entry is None:
+                  raise SystemExit(f"Mojang version manifest does not contain {version}")
+              with urllib.request.urlopen(entry["url"], timeout=30) as response:
+                  version_data = json.load(response)
+              (out_dir / f"{version}.json").write_text(
+                  json.dumps(version_data, indent=2) + "\n", encoding="utf-8"
+              )
+              asset_index = version_data.get("assetIndex")
+              if asset_index is None:
+                  raise SystemExit(f"Mojang metadata for {version} has no asset index")
+              with urllib.request.urlopen(asset_index["url"], timeout=30) as response:
+                  asset_index_data = json.load(response)
+              (out_dir / f"{version}-asset-index.json").write_text(
+                  json.dumps(asset_index_data, indent=2) + "\n", encoding="utf-8"
+              )
+              print(f"Prepared official metadata for Minecraft {version}")
+          PY
+
+      - name: Download LTW
+        run: |
+          mkdir -p app_pojavlauncher/libs
+          curl --fail --location --retry 3 \
+            https://github.com/PojavLauncherTeam/LTW/releases/latest/download/ltw-release.aar \
+            --output app_pojavlauncher/libs/ltw-release.aar
+
+      - name: Download Java runtimes
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          workflow: build.yml
+          path: app_pojavlauncher/src/main/assets/components/jre
+          workflow_conclusion: success
+          repo: PojavLauncherTeam/android-openjdk-build-multiarch
+          branch: buildjre8
+          name: jre8-pojav
+
+      - name: Download Java 17 runtime
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          workflow: build.yml
+          path: app_pojavlauncher/src/main/assets/components/jre-new
+          workflow_conclusion: success
+          repo: PojavLauncherTeam/android-openjdk-build-multiarch
+          branch: buildjre17-21
+          name: jre17-pojav
+
+      - name: Download Java 21 runtime
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          workflow: build.yml
+          path: app_pojavlauncher/src/main/assets/components/jre-21
+          workflow_conclusion: success
+          repo: PojavLauncherTeam/android-openjdk-build-multiarch
+          branch: buildjre17-21
+          name: jre21-pojav
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build launcher support libraries
         run: |
           chmod +x gradlew
-          ./gradlew ZalithLauncher:assemble${{ inputs.variant }} -Darch=${{ matrix.arch }}
+          ./scripts/languagelist_updater.sh
+          mkdir -p out
+          ./gradlew :jre_lwjgl3glfw:build --no-daemon
 
-      - name: Upload Release APK for ${{ matrix.arch }}
-        if: inputs.variant == 'Release'
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: release apk (${{ matrix.arch }})
-          path: ZalithLauncher/build/outputs/apk/release/*.apk
+      - name: Build debug APK
+        run: ./gradlew :app_pojavlauncher:assembleDebug --no-daemon
 
-      - name: Upload Release Mapping for ${{ matrix.arch }}
-        if: inputs.variant == 'Release'
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
+      - name: Upload APK and version metadata
+        uses: actions/upload-artifact@v4
         with:
-          name: mapping (${{ matrix.arch }})
-          path: ZalithLauncher/build/outputs/mapping/release/mapping.txt
-
-      - name: Upload Debug APK for ${{ matrix.arch }}
-        if: inputs.variant == 'Debug'
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: debug apk (${{ matrix.arch }})
-          path: ZalithLauncher/build/outputs/apk/debug/*.apk
+          name: jg-launcher-android
+          path: |
+            app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk
+            out/minecraft/metadata/*.json

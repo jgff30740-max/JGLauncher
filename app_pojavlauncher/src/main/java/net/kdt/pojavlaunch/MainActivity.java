@@ -10,6 +10,7 @@ import static org.lwjgl.glfw.CallbackBridge.sendKeyPress;
 import static org.lwjgl.glfw.CallbackBridge.windowHeight;
 import static org.lwjgl.glfw.CallbackBridge.windowWidth;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -18,9 +19,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -61,6 +64,7 @@ import net.kdt.pojavlaunch.lifecycle.ContextExecutor;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.prefs.QuickSettingSideDialog;
 import net.kdt.pojavlaunch.services.GameService;
+import net.kdt.pojavlaunch.services.RecordingService;
 import net.kdt.pojavlaunch.utils.JREUtils;
 import net.kdt.pojavlaunch.utils.MCOptionUtils;
 import net.kdt.pojavlaunch.value.MinecraftAccount;
@@ -73,6 +77,8 @@ import java.io.File;
 import java.io.IOException;
 
 public class MainActivity extends BaseActivity implements ControlButtonMenuListener, EditorExitable, ServiceConnection {
+    private static final int REQUEST_SCREEN_RECORDING = 704;
+    private static final int REQUEST_RECORD_AUDIO = 705;
     public static volatile ClipboardManager GLOBAL_CLIPBOARD;
     public static final String INTENT_MINECRAFT_VERSION = "intent_version";
 
@@ -196,6 +202,8 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
                     case 2: dialogSendCustomKey(); break;
                     case 3: openQuickSettings(); break;
                     case 4: openCustomControls(); break;
+                    case 5: requestScreenRecording(); break;
+                    case 6: stopScreenRecording(); break;
                 }
                 drawerLayout.closeDrawers();
             };
@@ -334,6 +342,20 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
+        if (requestCode == REQUEST_SCREEN_RECORDING) {
+            if (resultCode != Activity.RESULT_OK || data == null) {
+                Toast.makeText(this, R.string.recording_cancelled, Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            Intent serviceIntent = new Intent(this, RecordingService.class)
+                    .setAction(RecordingService.ACTION_START)
+                    .putExtra(RecordingService.EXTRA_RESULT_CODE, resultCode)
+                    .putExtra(RecordingService.EXTRA_RESULT_DATA, data);
+            ContextCompat.startForegroundService(this, serviceIntent);
+            return;
+        }
+
         if (requestCode == 1 && resultCode == Activity.RESULT_OK) {
             // Reload PREF_DEFAULTCTRL_PATH
             // If the storage root got unmounted/unreadable we won't be able to load the file anyway,
@@ -346,6 +368,44 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
                 e.printStackTrace();
             }
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_RECORD_AUDIO) return;
+
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            beginScreenRecordingConsent();
+        } else {
+            Toast.makeText(this, R.string.recording_permission_denied, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void requestScreenRecording() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO);
+            return;
+        }
+        beginScreenRecordingConsent();
+    }
+
+    private void beginScreenRecordingConsent() {
+        MediaProjectionManager projectionManager =
+                (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+        if (projectionManager == null) {
+            Toast.makeText(this, R.string.recording_start_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        startActivityForResult(projectionManager.createScreenCaptureIntent(), REQUEST_SCREEN_RECORDING);
+    }
+
+    private void stopScreenRecording() {
+        Intent serviceIntent = new Intent(this, RecordingService.class)
+                .setAction(RecordingService.ACTION_STOP);
+        startService(serviceIntent);
     }
 
     private void runCraft(String versionId, JMinecraftVersionList.Version version) throws Throwable {

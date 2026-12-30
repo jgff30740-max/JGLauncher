@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- App name part -->
-    <string name="app_name">PojavLauncher (Minecraft: Java Edition for Android)</string>
-    <string name="app_short_name">PojavLauncher</string>
+    <string name="app_name">JG Launcher</string>
+    <string name="app_short_name">JG Launcher</string>
 
     <!-- Action bar part -->
 
@@ -120,6 +120,14 @@
     <string name="control_viewout">Log output</string>
     <string name="control_adebug">Input Debug</string>
     <string name="control_customkey">Send custom keycode</string>
+    <string name="recording_start">Start screen + voice recording</string>
+    <string name="recording_stop">Stop recording</string>
+    <string name="recording_permission_denied">Microphone permission is required for screen and voice recording.</string>
+    <string name="recording_cancelled">Screen recording was cancelled.</string>
+    <string name="recording_start_failed">Screen recording could not be started.</string>
+    <string name="recording_notification_title">JG Launcher recorder</string>
+    <string name="recording_notification_active">Recording game screen and microphone</string>
+    <string name="recording_notification_saved">Recording saved: %1$s</string>
 
     <!-- ImportControlActivity Strings -->
     <string name="import_control_label">Import controls</string>
