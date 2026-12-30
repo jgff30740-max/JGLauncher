@@ -1,165 +1,93 @@
-name: JG Launcher Android CI
+name: Build APK
 
 on:
-  pull_request:
-    branches-ignore:
-      - 'l10n_v3_openjdk2'
-    types: [ opened, reopened ]
-  push:
-    branches-ignore:
-      - 'l10n_v3_openjdk2'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      variant:
+        required: true
+        type: string
+    secrets:
+      KEY_PASSWORD:
+        required: false
+      STORE_PASSWORD:
+        required: false
+      OAUTH_CLIENT_ID:
+        required: false
+      CURSEFORGE_API_KEY:
+        required: false
+      LEGAL_DOCS_TOKEN:
+        required: false
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: ["all", "arm", "arm64", "x86", "x86_64"]
+      fail-fast: false
+
     env:
-      GPLAY_KEYSTORE_PASSWORD: ${{ secrets.GPLAY_KEYSTORE_PASSWORD }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+      OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
       CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+      LEGAL_DOCS_TOKEN: ${{ secrets.LEGAL_DOCS_TOKEN }}
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          submodules: "recursive"
+          submodules: recursive
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          distribution: "temurin"
+          java-version: "21"
 
-      - name: Set up Android SDK and native toolchains
-        uses: android-actions/setup-android@v3
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
         with:
-          packages: 'ndk;25.2.9519653 cmake;3.22.1'
+          add-job-summary: "on-failure"
 
-      - name: Get LTW
+      - name: Setup Android NDK
         run: |
-          sudo apt-get update && sudo apt-get install -y wget
-          cd app_pojavlauncher/libs
-          wget https://github.com/PojavLauncherTeam/LTW/releases/latest/download/ltw-release.aar
-
-      - name: Get JRE 8
-        uses: dawidd6/action-download-artifact@v9
-        with:
-          workflow: build.yml
-          path: app_pojavlauncher/src/main/assets/components/jre
-          workflow_conclusion: success
-          repo: PojavLauncherTeam/android-openjdk-build-multiarch
-          branch: buildjre8
-          name: jre8-pojav
-          if_no_artifact_found: ignore
-
-      - name: Get JRE17
-        uses: dawidd6/action-download-artifact@v9
-        with:
-          workflow: build.yml
-          path: app_pojavlauncher/src/main/assets/components/jre-new
-          workflow_conclusion: success
-          repo: PojavLauncherTeam/android-openjdk-build-multiarch
-          branch: buildjre17-21
-          name: jre17-pojav
-          if_no_artifact_found: ignore
-
-      - name: Get JRE21
-        uses: dawidd6/action-download-artifact@v9
-        with:
-          workflow: build.yml
-          path: app_pojavlauncher/src/main/assets/components/jre-21
-          workflow_conclusion: success
-          repo: PojavLauncherTeam/android-openjdk-build-multiarch
-          branch: buildjre17-21
-          name: jre21-pojav
-          if_no_artifact_found: ignore
-
-      - name: Report runtime bundle availability
-        run: |
-          if [ -d app_pojavlauncher/src/main/assets/components/jre ] \
-            || [ -d app_pojavlauncher/src/main/assets/components/jre-new ] \
-            || [ -d app_pojavlauncher/src/main/assets/components/jre-21 ]; then
-            echo "Upstream Java runtime artifacts were downloaded."
-          else
-            echo "::warning::No upstream Java runtime artifacts are available; this APK requires a runtime installed through the launcher."
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          if [ -z "$ndk" ] || [ ! -f "$ndk/source.properties" ]; then
+            sdkmanager --install "ndk;27.0.12077973"
+            ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
           fi
+          echo "Using NDK at $ndk"
+          test -f "$ndk/source.properties"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.11"
-
-      - name: Build JRE JAR files
+      - name: Build APK for ${{ matrix.arch }}
         run: |
-          ./scripts/languagelist_updater.sh
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:assemble${{ inputs.variant }} -Darch=${{ matrix.arch }}
 
-          mkdir out
-          # Build JRE JAR files (security manager, etc...)
-          gradle :jre_lwjgl3glfw:build --no-daemon
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v3
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Build Google Play .aab
-        if: github.repository_owner == 'PojavLauncherTeam' && github.ref_name == 'v3_openjdk'
-        run: |
-          gradle :app_pojavlauncher:bundleGplay
-          mv app_pojavlauncher/build/outputs/bundle/gplay/app_pojavlauncher-gplay.aab out/app-gplay.aab
-
-      - name: Build Debug .apk
-        run: |
-          # Build the launcher
-          gradle :app_pojavlauncher:assembleDebug
-          mv app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk out/app-debug.apk
-          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
-            unzip -Z1 out/app-debug.apk | grep -q "^lib/${abi}/libpojavexec.so$"
-          done
-
-      - name: Build APK without runtime
-        run: |
-          if [ -d app_pojavlauncher/src/main/assets/components/jre ]; then
-            rm -r app_pojavlauncher/src/main/assets/components/jre
-          fi
-          if [ -d app_pojavlauncher/src/main/assets/components/jre-new ]; then
-            rm -r app_pojavlauncher/src/main/assets/components/jre-new
-          fi
-          if [ -d app_pojavlauncher/src/main/assets/components/jre-21 ]; then
-            rm -r app_pojavlauncher/src/main/assets/components/jre-21
-          fi
-          gradle assembleDebug
-          mv app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk out/app-debug-noruntime.apk
-      - name: Gen md5sums
-        run: |
-          md5sum out/app-debug.apk > out/app-debug.md5
-          md5sum out/app-debug-noruntime.apk > out/app-debug-noruntime.md5
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug
-          path: out/app-debug.*
-
-      - name: Upload AAB
-        if: github.repository_owner == 'PojavLauncherTeam' && github.ref_name == 'v3_openjdk'
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release-aab
-          path: out/app-gplay.aab
-
-      - name: Upload onto the Google Play testing track
+      - name: Upload Release APK for ${{ matrix.arch }}
+        if: inputs.variant == 'Release'
         continue-on-error: true
-        if: github.repository_owner == 'PojavLauncherTeam' && github.ref_name == 'v3_openjdk'
-        uses: r0adkll/upload-google-play@v1.1.2
+        uses: actions/upload-artifact@v7
         with:
-          serviceAccountJsonPlainText: ${{ secrets.GPLAY_SERVICE_JSON }}
-          packageName: com.jglauncher.android
-          releaseFiles: out/app-gplay.aab
-          track: internal
-          inAppUpdatePriority: 5
+          name: release apk (${{ matrix.arch }})
+          path: ZalithLauncher/build/outputs/apk/release/*.apk
 
-      - name: Upload APK (without runtime)
-        uses: actions/upload-artifact@v4
+      - name: Upload Release Mapping for ${{ matrix.arch }}
+        if: inputs.variant == 'Release'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
-          name: app-debug-noruntime
-          path: out/app-debug-noruntime.*
+          name: mapping (${{ matrix.arch }})
+          path: ZalithLauncher/build/outputs/mapping/release/mapping.txt
 
+      - name: Upload Debug APK for ${{ matrix.arch }}
+        if: inputs.variant == 'Debug'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: debug apk (${{ matrix.arch }})
+          path: ZalithLauncher/build/outputs/apk/debug/*.apk
